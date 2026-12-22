@@ -1,6 +1,13 @@
 package com.chanjana.farm
 
 import android.os.Bundle
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -81,6 +88,38 @@ class MainActivity : ComponentActivity() {
             var morning by remember { mutableStateOf("") }
             var evening by remember { mutableStateOf("") }
             var message by remember { mutableStateOf("") }
+            var editingAnimal by remember { mutableStateOf<Animal?>(null) }
+            var editName by remember { mutableStateOf("") }
+            var editBreed by remember { mutableStateOf("") }
+            var editWeight by remember { mutableStateOf("") }
+            var editPrice by remember { mutableStateOf("") }
+            var editSire by remember { mutableStateOf("") }
+            var editDam by remember { mutableStateOf("") }
+
+            val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+                if (uri != null) runCatching {
+                    val root = JSONObject()
+                    listOf("animals", "entries", "events", "milk").forEach { key ->
+                        root.put(key, JSONArray(prefs.getString(key, "[]")))
+                    }
+                    contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(root.toString(2)) }
+                    message = "Backup கோப்பு சேமிக்கப்பட்டது"
+                }.onFailure { message = "Backup பிழை: ${it.message}" }
+            }
+            val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+                if (uri != null) runCatching {
+                    val raw = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: error("கோப்பை படிக்க முடியவில்லை")
+                    val root = JSONObject(raw)
+                    val editor = prefs.edit()
+                    listOf("animals", "entries", "events", "milk").forEach { key ->
+                        if (root.has(key)) editor.putString(key, root.getJSONArray(key).toString())
+                    }
+                    editor.apply()
+                    animals = loadAnimals(); entries = loadEntries(); events = loadEvents(); milk = loadMilk()
+                    message = "Backup Restore வெற்றிகரமாக முடிந்தது"
+                }.onFailure { message = "Restore பிழை: ${it.message}" }
+            }
 
             val income = entries.filter { it.kind == "விற்பனை வரவு" }.sumOf { it.amount }
             val expense = entries.filter { it.kind != "விற்பனை வரவு" }.sumOf { it.amount }
@@ -109,11 +148,43 @@ class MainActivity : ComponentActivity() {
                 prefs.edit().putString("milk", a.toString()).apply()
             }
 
+            if (editingAnimal != null) {
+                AlertDialog(
+                    onDismissRequest = { editingAnimal = null },
+                    title = { Text("ஆடு விவரம் திருத்தம்") },
+                    text = {
+                        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedTextField(editName, { editName = it }, label = { Text("பெயர்") })
+                            OutlinedTextField(editBreed, { editBreed = it }, label = { Text("இனம்") })
+                            OutlinedTextField(editWeight, { editWeight = it }, label = { Text("எடை kg") })
+                            OutlinedTextField(editPrice, { editPrice = it }, label = { Text("வாங்கிய விலை ₹") })
+                            OutlinedTextField(editSire, { editSire = it }, label = { Text("தந்தை ID") })
+                            OutlinedTextField(editDam, { editDam = it }, label = { Text("தாய் ID") })
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val old = editingAnimal!!
+                            animals = animals.map { x ->
+                                if (x.tag == old.tag) x.copy(name = editName, breed = editBreed, weight = editWeight,
+                                    price = editPrice.toDoubleOrNull() ?: x.price, sire = editSire, dam = editDam) else x
+                            }
+                            saveAnimals(); editingAnimal = null; message = "ஆடு விவரம் திருத்தப்பட்டது"
+                        }) { Text("சேமி") }
+                    },
+                    dismissButton = { TextButton(onClick = { editingAnimal = null }) { Text("ரத்து") } }
+                )
+            }
+
             MaterialTheme {
                 Scaffold { pad ->
                     Column(Modifier.padding(pad).fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Text("🐐 CHANJANA FARM", style = MaterialTheme.typography.headlineSmall)
                         Text("ஆடு பண்ணை மேலாண்மை • Offline பதிவுகள்")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = { exportBackup.launch("CHANJANA_FARM_Backup.json") }, modifier = Modifier.weight(1f)) { Text("Backup") }
+                            OutlinedButton(onClick = { importBackup.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.weight(1f)) { Text("Restore") }
+                        }
                         Spacer(Modifier.height(8.dp))
                         ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                             listOf("முகப்பு", "ஆடுகள்", "நிகழ்வுகள்", "பால்", "கணக்கு").forEachIndexed { i, s ->
@@ -178,6 +249,17 @@ class MainActivity : ComponentActivity() {
                                             Text("பிறந்த தேதி: ${a.dob.ifBlank { "பதிவு இல்லை" }}")
                                             Text("வாங்கிய விலை: ₹${"%.2f".format(a.price)}")
                                             Text("தந்தை: ${a.sire.ifBlank { "-" }} | தாய்: ${a.dam.ifBlank { "-" }}")
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                TextButton(onClick = {
+                                                    editingAnimal = a; editName = a.name; editBreed = a.breed
+                                                    editWeight = a.weight; editPrice = a.price.toString()
+                                                    editSire = a.sire; editDam = a.dam
+                                                }) { Text("திருத்து") }
+                                                TextButton(onClick = {
+                                                    animals = animals.filterNot { it.tag == a.tag }; saveAnimals()
+                                                    message = "ஆடு பதிவு நீக்கப்பட்டது"
+                                                }) { Text("நீக்கு") }
+                                            }
                                         } }
                                     }
                                 }
