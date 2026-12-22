@@ -4,8 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -15,8 +13,14 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Animal(val tag: String, val name: String, val breed: String, val sex: String, val dob: String, val weight: String, val price: Double)
+data class Animal(
+    val tag: String, val name: String, val breed: String, val sex: String,
+    val dob: String, val weight: String, val price: Double,
+    val sire: String = "", val dam: String = ""
+)
 data class Entry(val kind: String, val details: String, val amount: Double, val date: String)
+data class FarmEvent(val tag: String, val type: String, val date: String, val notes: String, val reminder: String)
+data class MilkRecord(val tag: String, val date: String, val morning: Double, val evening: Double)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,8 +28,9 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("chanjana_farm", MODE_PRIVATE)
         fun loadAnimals(): List<Animal> = runCatching {
             val a = JSONArray(prefs.getString("animals", "[]"))
-            (0 until a.length()).map { i -> a.getJSONObject(i).let {
-                Animal(it.optString("tag"), it.optString("name"), it.optString("breed"), it.optString("sex"), it.optString("dob"), it.optString("weight"), it.optDouble("price"))
+            (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
+                Animal(o.optString("tag"), o.optString("name"), o.optString("breed"), o.optString("sex"),
+                    o.optString("dob"), o.optString("weight"), o.optDouble("price"), o.optString("sire"), o.optString("dam"))
             } }
         }.getOrDefault(emptyList())
         fun loadEntries(): List<Entry> = runCatching {
@@ -34,9 +39,24 @@ class MainActivity : ComponentActivity() {
                 Entry(it.optString("kind"), it.optString("details"), it.optDouble("amount"), it.optString("date"))
             } }
         }.getOrDefault(emptyList())
+        fun loadEvents(): List<FarmEvent> = runCatching {
+            val a = JSONArray(prefs.getString("events", "[]"))
+            (0 until a.length()).map { i -> a.getJSONObject(i).let {
+                FarmEvent(it.optString("tag"), it.optString("type"), it.optString("date"), it.optString("notes"), it.optString("reminder"))
+            } }
+        }.getOrDefault(emptyList())
+        fun loadMilk(): List<MilkRecord> = runCatching {
+            val a = JSONArray(prefs.getString("milk", "[]"))
+            (0 until a.length()).map { i -> a.getJSONObject(i).let {
+                MilkRecord(it.optString("tag"), it.optString("date"), it.optDouble("morning"), it.optDouble("evening"))
+            } }
+        }.getOrDefault(emptyList())
+
         setContent {
             var animals by remember { mutableStateOf(loadAnimals()) }
             var entries by remember { mutableStateOf(loadEntries()) }
+            var events by remember { mutableStateOf(loadEvents()) }
+            var milk by remember { mutableStateOf(loadMilk()) }
             var tab by remember { mutableIntStateOf(0) }
             var tag by remember { mutableStateOf("") }
             var animalName by remember { mutableStateOf("") }
@@ -45,17 +65,32 @@ class MainActivity : ComponentActivity() {
             var dob by remember { mutableStateOf("") }
             var weight by remember { mutableStateOf("") }
             var purchase by remember { mutableStateOf("") }
+            var sire by remember { mutableStateOf("") }
+            var dam by remember { mutableStateOf("") }
             var kind by remember { mutableStateOf("தீவனம்") }
             var details by remember { mutableStateOf("") }
             var amount by remember { mutableStateOf("") }
             var date by remember { mutableStateOf("") }
+            var eventTag by remember { mutableStateOf("") }
+            var eventType by remember { mutableStateOf("தடுப்பூசி") }
+            var eventDate by remember { mutableStateOf("") }
+            var eventNotes by remember { mutableStateOf("") }
+            var reminder by remember { mutableStateOf("") }
+            var milkTag by remember { mutableStateOf("") }
+            var milkDate by remember { mutableStateOf("") }
+            var morning by remember { mutableStateOf("") }
+            var evening by remember { mutableStateOf("") }
             var message by remember { mutableStateOf("") }
+
             val income = entries.filter { it.kind == "விற்பனை வரவு" }.sumOf { it.amount }
             val expense = entries.filter { it.kind != "விற்பனை வரவு" }.sumOf { it.amount }
+            val totalMilk = milk.sumOf { it.morning + it.evening }
 
             fun saveAnimals() {
                 val a = JSONArray()
-                animals.forEach { x -> a.put(JSONObject().put("tag", x.tag).put("name", x.name).put("breed", x.breed).put("sex", x.sex).put("dob", x.dob).put("weight", x.weight).put("price", x.price)) }
+                animals.forEach { x -> a.put(JSONObject().put("tag", x.tag).put("name", x.name).put("breed", x.breed)
+                    .put("sex", x.sex).put("dob", x.dob).put("weight", x.weight).put("price", x.price)
+                    .put("sire", x.sire).put("dam", x.dam)) }
                 prefs.edit().putString("animals", a.toString()).apply()
             }
             fun saveEntries() {
@@ -63,40 +98,57 @@ class MainActivity : ComponentActivity() {
                 entries.forEach { x -> a.put(JSONObject().put("kind", x.kind).put("details", x.details).put("amount", x.amount).put("date", x.date)) }
                 prefs.edit().putString("entries", a.toString()).apply()
             }
+            fun saveEvents() {
+                val a = JSONArray()
+                events.forEach { x -> a.put(JSONObject().put("tag", x.tag).put("type", x.type).put("date", x.date).put("notes", x.notes).put("reminder", x.reminder)) }
+                prefs.edit().putString("events", a.toString()).apply()
+            }
+            fun saveMilk() {
+                val a = JSONArray()
+                milk.forEach { x -> a.put(JSONObject().put("tag", x.tag).put("date", x.date).put("morning", x.morning).put("evening", x.evening)) }
+                prefs.edit().putString("milk", a.toString()).apply()
+            }
 
             MaterialTheme {
                 Scaffold { pad ->
-                    Column(Modifier.padding(pad).fillMaxSize().padding(14.dp)) {
+                    Column(Modifier.padding(pad).fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Text("🐐 CHANJANA FARM", style = MaterialTheme.typography.headlineSmall)
-                        Text("ஆடு பண்ணை மேலாண்மை • Offline")
-                        Spacer(Modifier.height(10.dp))
-                        TabRow(selectedTabIndex = tab) {
-                            listOf("முகப்பு", "ஆடுகள்", "வரவு செலவு").forEachIndexed { i, s ->
+                        Text("ஆடு பண்ணை மேலாண்மை • Offline பதிவுகள்")
+                        Spacer(Modifier.height(8.dp))
+                        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
+                            listOf("முகப்பு", "ஆடுகள்", "நிகழ்வுகள்", "பால்", "கணக்கு").forEachIndexed { i, s ->
                                 Tab(selected = tab == i, onClick = { tab = i; message = "" }, text = { Text(s) })
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
                         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
                         when (tab) {
-                            0 -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
+                            0 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
                                     Text("மொத்த ஆடுகள்", style = MaterialTheme.typography.titleMedium)
                                     Text("${animals.size}", style = MaterialTheme.typography.headlineLarge)
+                                    Text("பெண்: ${animals.count { it.sex == "பெண்" }}  |  ஆண்: ${animals.count { it.sex == "ஆண்" }}")
+                                    Text("இனங்கள்: ${animals.map { it.breed }.filter { it.isNotBlank() }.distinct().size}")
                                 } }
-                                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
-                                    Text("மொத்த வரவு", style = MaterialTheme.typography.titleMedium)
-                                    Text("₹${"%.2f".format(income)}", style = MaterialTheme.typography.headlineSmall)
-                                    Text("மொத்த செலவு  ₹${"%.2f".format(expense)}")
+                                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
+                                    Text("பண்ணை வரவு செலவு", style = MaterialTheme.typography.titleMedium)
+                                    Text("வரவு  ₹${"%.2f".format(income)}")
+                                    Text("செலவு  ₹${"%.2f".format(expense)}")
                                     Text("லாபம் / நட்டம்  ₹${"%.2f".format(income - expense)}", style = MaterialTheme.typography.titleLarge)
                                 } }
-                                Text("குறிப்பு: உங்கள் பதிவுகள் இந்த மொபைலில் offline-ஆக சேமிக்கப்படும். Online backup இன்னும் இணைக்கப்படவில்லை.")
+                                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
+                                    Text("பால் உற்பத்தி", style = MaterialTheme.typography.titleMedium)
+                                    Text("${"%.2f".format(totalMilk)} லிட்டர் • பதிவுகள்: ${milk.size}")
+                                    Text("பண்ணை நிகழ்வுகள்: ${events.size}")
+                                    Text("நினைவூட்டல்கள் பதிவு: ${events.count { it.reminder.isNotBlank() }}")
+                                } }
+                                Text("குறிப்பு: பதிவுகள் இந்த மொபைலில் offline-ஆக சேமிக்கப்படும். Cloud backup / பல மொபைல் Sync இன்னும் அமைக்கப்படவில்லை.")
                             }
                             1 -> Column(Modifier.fillMaxSize()) {
                                 Text("புதிய ஆடு பதிவு", style = MaterialTheme.typography.titleLarge)
-                                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                     OutlinedTextField(tag, { tag = it }, label = { Text("ஆடு ID / Tag எண் *") }, modifier = Modifier.fillMaxWidth())
                                     OutlinedTextField(animalName, { animalName = it }, label = { Text("ஆட்டின் பெயர்") }, modifier = Modifier.fillMaxWidth())
-                                    OutlinedTextField(breed, { breed = it }, label = { Text("இனம் (உதா: தலைச்சேரி)") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(breed, { breed = it }, label = { Text("இனம் (தலைச்சேரி / ஜமுனாபாரி)") }, modifier = Modifier.fillMaxWidth())
                                     Text("பாலினம்")
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         listOf("பெண்", "ஆண்").forEach { s -> FilterChip(selected = sex == s, onClick = { sex = s }, label = { Text(s) }) }
@@ -104,33 +156,95 @@ class MainActivity : ComponentActivity() {
                                     OutlinedTextField(dob, { dob = it }, label = { Text("பிறந்த தேதி (DD-MM-YYYY)") }, modifier = Modifier.fillMaxWidth())
                                     OutlinedTextField(weight, { weight = it }, label = { Text("எடை (kg)") }, modifier = Modifier.fillMaxWidth())
                                     OutlinedTextField(purchase, { purchase = it }, label = { Text("வாங்கிய விலை ₹") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(sire, { sire = it }, label = { Text("தந்தை ஆடு ID (Sire)") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(dam, { dam = it }, label = { Text("தாய் ஆடு ID (Dam)") }, modifier = Modifier.fillMaxWidth())
                                     Button(onClick = {
                                         val p = purchase.toDoubleOrNull() ?: 0.0
                                         if (tag.isBlank()) message = "ஆடு ID கட்டாயம்"
                                         else if (animals.any { it.tag.equals(tag.trim(), true) }) message = "இந்த ID ஏற்கனவே உள்ளது"
                                         else {
-                                            animals = animals + Animal(tag.trim(), animalName.trim(), breed.trim(), sex, dob.trim(), weight.trim(), p)
+                                            animals = animals + Animal(tag.trim(), animalName.trim(), breed.trim(), sex, dob.trim(), weight.trim(), p, sire.trim(), dam.trim())
                                             saveAnimals()
-                                            tag = ""; animalName = ""; dob = ""; weight = ""; purchase = ""
+                                            tag = ""; animalName = ""; dob = ""; weight = ""; purchase = ""; sire = ""; dam = ""
                                             message = "ஆடு விவரம் சேமிக்கப்பட்டது"
                                         }
                                     }, modifier = Modifier.fillMaxWidth()) { Text("ஆட்டை சேமிக்கவும்") }
-                                    Divider()
+                                    HorizontalDivider()
                                     Text("பதிவு செய்த ஆடுகள் (${animals.size})", style = MaterialTheme.typography.titleMedium)
                                     animals.asReversed().forEach { a ->
-                                        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
+                                        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(11.dp)) {
                                             Text("${a.tag} • ${a.name}", style = MaterialTheme.typography.titleMedium)
                                             Text("${a.breed} • ${a.sex} • ${a.weight} kg")
                                             Text("பிறந்த தேதி: ${a.dob.ifBlank { "பதிவு இல்லை" }}")
                                             Text("வாங்கிய விலை: ₹${"%.2f".format(a.price)}")
+                                            Text("தந்தை: ${a.sire.ifBlank { "-" }} | தாய்: ${a.dam.ifBlank { "-" }}")
                                         } }
                                     }
                                 }
                             }
+                            2 -> Column(Modifier.fillMaxSize()) {
+                                Text("உடல்நலம் • இனப்பெருக்கம் • நிகழ்வுகள்", style = MaterialTheme.typography.titleLarge)
+                                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    OutlinedTextField(eventTag, { eventTag = it }, label = { Text("ஆடு ID (காலியாக விட்டால் பொதுப் பதிவு)") }, modifier = Modifier.fillMaxWidth())
+                                    Text("நிகழ்வு வகை")
+                                    val eventTypes = listOf("தடுப்பூசி", "குடற்புழு நீக்கம்", "மருத்துவ சிகிச்சை", "இனச்சேர்க்கை", "கர்ப்பம் உறுதி", "குட்டி பிறப்பு", "கருக்கலைப்பு", "எடை பதிவு", "கொம்பு / குளம்பு பராமரிப்பு", "காயடித்தல்", "மற்றவை")
+                                    eventTypes.chunked(2).forEach { pair -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        pair.forEach { s -> FilterChip(selected = eventType == s, onClick = { eventType = s }, label = { Text(s) }) }
+                                    } }
+                                    OutlinedTextField(eventDate, { eventDate = it }, label = { Text("நிகழ்வு தேதி") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(eventNotes, { eventNotes = it }, label = { Text("மருந்து / விவரம் / குறிப்புகள்") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                                    OutlinedTextField(reminder, { reminder = it }, label = { Text("அடுத்த நினைவூட்டல் தேதி (விருப்பம்)") }, modifier = Modifier.fillMaxWidth())
+                                    Button(onClick = {
+                                        if (eventDate.isBlank()) message = "நிகழ்வு தேதியை உள்ளிடுங்கள்"
+                                        else if (eventTag.isNotBlank() && animals.none { it.tag.equals(eventTag.trim(), true) }) message = "இந்த ஆடு ID பட்டியலில் இல்லை"
+                                        else {
+                                            events = events + FarmEvent(eventTag.trim(), eventType, eventDate.trim(), eventNotes.trim(), reminder.trim())
+                                            saveEvents()
+                                            eventTag = ""; eventDate = ""; eventNotes = ""; reminder = ""
+                                            message = "நிகழ்வு சேமிக்கப்பட்டது"
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("நிகழ்வை சேமிக்கவும்") }
+                                    HorizontalDivider()
+                                    Text("நிகழ்வு பதிவுகள் (${events.size})", style = MaterialTheme.typography.titleMedium)
+                                    events.asReversed().forEach { e -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(11.dp)) {
+                                        Text("${e.type} • ${e.date}", style = MaterialTheme.typography.titleMedium)
+                                        Text("ஆடு ID: ${e.tag.ifBlank { "பொது" }}")
+                                        if (e.notes.isNotBlank()) Text(e.notes)
+                                        if (e.reminder.isNotBlank()) Text("அடுத்த நினைவூட்டல்: ${e.reminder}")
+                                    } } }
+                                }
+                            }
+                            3 -> Column(Modifier.fillMaxSize()) {
+                                Text("தினசரி பால் உற்பத்தி", style = MaterialTheme.typography.titleLarge)
+                                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    OutlinedTextField(milkTag, { milkTag = it }, label = { Text("ஆடு ID") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(milkDate, { milkDate = it }, label = { Text("தேதி") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(morning, { morning = it }, label = { Text("காலை பால் (லிட்டர்)") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(evening, { evening = it }, label = { Text("மாலை பால் (லிட்டர்)") }, modifier = Modifier.fillMaxWidth())
+                                    Button(onClick = {
+                                        val m = morning.toDoubleOrNull() ?: 0.0
+                                        val e = evening.toDoubleOrNull() ?: 0.0
+                                        if (milkDate.isBlank() || (m <= 0 && e <= 0)) message = "தேதி மற்றும் பால் அளவை சரியாக உள்ளிடுங்கள்"
+                                        else if (milkTag.isNotBlank() && animals.none { it.tag.equals(milkTag.trim(), true) }) message = "இந்த ஆடு ID பட்டியலில் இல்லை"
+                                        else {
+                                            milk = milk + MilkRecord(milkTag.trim(), milkDate.trim(), m, e)
+                                            saveMilk()
+                                            milkTag = ""; milkDate = ""; morning = ""; evening = ""
+                                            message = "பால் பதிவு சேமிக்கப்பட்டது"
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("பால் பதிவை சேமிக்கவும்") }
+                                    HorizontalDivider()
+                                    Text("மொத்தம்: ${"%.2f".format(totalMilk)} லிட்டர்", style = MaterialTheme.typography.titleMedium)
+                                    milk.asReversed().forEach { x -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(11.dp)) {
+                                        Text("${x.date} • ஆடு ID: ${x.tag.ifBlank { "பொது" }}", style = MaterialTheme.typography.titleMedium)
+                                        Text("காலை: ${x.morning} L | மாலை: ${x.evening} L | மொத்தம்: ${x.morning + x.evening} L")
+                                    } } }
+                                }
+                            }
                             else -> Column(Modifier.fillMaxSize()) {
-                                Text("வரவு / செலவு பதிவு", style = MaterialTheme.typography.titleLarge)
-                                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("பண்ணை வரவு / செலவு", style = MaterialTheme.typography.titleLarge)
+                                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         listOf("தீவனம்", "மருத்துவம்", "மற்ற செலவு", "விற்பனை வரவு").forEach { s ->
                                             FilterChip(selected = kind == s, onClick = { kind = s }, label = { Text(s) })
                                         }
@@ -148,15 +262,14 @@ class MainActivity : ComponentActivity() {
                                             message = "பதிவு சேமிக்கப்பட்டது"
                                         }
                                     }, modifier = Modifier.fillMaxWidth()) { Text("சேமிக்கவும்") }
-                                    Divider()
-                                    Text("பதிவுகள் (${entries.size})", style = MaterialTheme.typography.titleMedium)
-                                    entries.asReversed().forEach { e ->
-                                        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
-                                            Text("${e.kind} • ${e.date}", style = MaterialTheme.typography.titleMedium)
-                                            Text(e.details)
-                                            Text("₹${"%.2f".format(e.amount)}")
-                                        } }
-                                    }
+                                    HorizontalDivider()
+                                    Text("வரவு ₹${"%.2f".format(income)} | செலவு ₹${"%.2f".format(expense)}", style = MaterialTheme.typography.titleMedium)
+                                    Text("லாபம் / நட்டம் ₹${"%.2f".format(income - expense)}", style = MaterialTheme.typography.titleLarge)
+                                    entries.asReversed().forEach { e -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(11.dp)) {
+                                        Text("${e.kind} • ${e.date}", style = MaterialTheme.typography.titleMedium)
+                                        Text(e.details)
+                                        Text("₹${"%.2f".format(e.amount)}")
+                                    } } }
                                 }
                             }
                         }
