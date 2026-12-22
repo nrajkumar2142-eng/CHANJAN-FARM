@@ -310,11 +310,15 @@ class MainActivity : ComponentActivity() {
                                     }, modifier = Modifier.fillMaxWidth()) { Text("நிகழ்வை சேமிக்கவும்") }
                                     HorizontalDivider()
                                     Text("நிகழ்வு பதிவுகள் (${events.size})", style = MaterialTheme.typography.titleMedium)
-                                    events.asReversed().forEach { e -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(11.dp)) {
+                                    events.asReversed().forEachIndexed { reverseIndex, e -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(11.dp)) {
                                         Text("${e.type} • ${e.date}", style = MaterialTheme.typography.titleMedium)
                                         Text("ஆடு ID: ${e.tag.ifBlank { "பொது" }}")
                                         if (e.notes.isNotBlank()) Text(e.notes)
                                         if (e.reminder.isNotBlank()) Text("அடுத்த நினைவூட்டல்: ${e.reminder}")
+                                        TextButton(onClick = {
+                                            events = events.filterIndexed { index, _ -> index != events.lastIndex - reverseIndex }
+                                            saveEvents(); message = "நிகழ்வு பதிவு நீக்கப்பட்டது"
+                                        }) { Text("இந்த பதிவை நீக்கு") }
                                     } } }
                                 }
                             }
@@ -339,9 +343,13 @@ class MainActivity : ComponentActivity() {
                                     }, modifier = Modifier.fillMaxWidth()) { Text("பால் பதிவை சேமிக்கவும்") }
                                     HorizontalDivider()
                                     Text("மொத்தம்: ${"%.2f".format(totalMilk)} லிட்டர்", style = MaterialTheme.typography.titleMedium)
-                                    milk.asReversed().forEach { x -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(11.dp)) {
+                                    milk.asReversed().forEachIndexed { reverseIndex, x -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(11.dp)) {
                                         Text("${x.date} • ஆடு ID: ${x.tag.ifBlank { "பொது" }}", style = MaterialTheme.typography.titleMedium)
                                         Text("காலை: ${x.morning} L | மாலை: ${x.evening} L | மொத்தம்: ${x.morning + x.evening} L")
+                                        TextButton(onClick = {
+                                            milk = milk.filterIndexed { index, _ -> index != milk.lastIndex - reverseIndex }
+                                            saveMilk(); message = "பால் பதிவு நீக்கப்பட்டது"
+                                        }) { Text("இந்த பதிவை நீக்கு") }
                                     } } }
                                 }
                             }
@@ -369,10 +377,14 @@ class MainActivity : ComponentActivity() {
                                     HorizontalDivider()
                                     Text("வரவு ₹${"%.2f".format(income)} | செலவு ₹${"%.2f".format(expense)}", style = MaterialTheme.typography.titleMedium)
                                     Text("லாபம் / நட்டம் ₹${"%.2f".format(income - expense)}", style = MaterialTheme.typography.titleLarge)
-                                    entries.asReversed().forEach { e -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(11.dp)) {
+                                    entries.asReversed().forEachIndexed { reverseIndex, e -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(11.dp)) {
                                         Text("${e.kind} • ${e.date}", style = MaterialTheme.typography.titleMedium)
                                         Text(e.details)
                                         Text("₹${"%.2f".format(e.amount)}")
+                                        TextButton(onClick = {
+                                            entries = entries.filterIndexed { index, _ -> index != entries.lastIndex - reverseIndex }
+                                            saveEntries(); message = "கணக்கு பதிவு நீக்கப்பட்டது"
+                                        }) { Text("இந்த பதிவை நீக்கு") }
                                     } } }
                                 }
                             }
