@@ -23,7 +23,9 @@ import org.json.JSONObject
 data class Animal(
     val tag: String, val name: String, val breed: String, val sex: String,
     val dob: String, val weight: String, val price: Double,
-    val sire: String = "", val dam: String = ""
+    val sire: String = "", val dam: String = "",
+    val category: String = "வளர்ப்பு", val color: String = "",
+    val source: String = "", val purchaseDate: String = "", val notes: String = ""
 )
 data class Entry(val kind: String, val details: String, val amount: Double, val date: String)
 data class FarmEvent(val tag: String, val type: String, val date: String, val notes: String, val reminder: String)
@@ -37,7 +39,8 @@ class MainActivity : ComponentActivity() {
             val a = JSONArray(prefs.getString("animals", "[]"))
             (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
                 Animal(o.optString("tag"), o.optString("name"), o.optString("breed"), o.optString("sex"),
-                    o.optString("dob"), o.optString("weight"), o.optDouble("price"), o.optString("sire"), o.optString("dam"))
+                    o.optString("dob"), o.optString("weight"), o.optDouble("price"), o.optString("sire"), o.optString("dam"),
+                    o.optString("category", "வளர்ப்பு"), o.optString("color"), o.optString("source"), o.optString("purchaseDate"), o.optString("notes"))
             } }
         }.getOrDefault(emptyList())
         fun loadEntries(): List<Entry> = runCatching {
@@ -74,6 +77,11 @@ class MainActivity : ComponentActivity() {
             var purchase by remember { mutableStateOf("") }
             var sire by remember { mutableStateOf("") }
             var dam by remember { mutableStateOf("") }
+            var category by remember { mutableStateOf("வளர்ப்பு") }
+            var color by remember { mutableStateOf("") }
+            var source by remember { mutableStateOf("") }
+            var purchaseDate by remember { mutableStateOf("") }
+            var animalNotes by remember { mutableStateOf("") }
             var kind by remember { mutableStateOf("தீவனம்") }
             var details by remember { mutableStateOf("") }
             var amount by remember { mutableStateOf("") }
@@ -129,7 +137,8 @@ class MainActivity : ComponentActivity() {
                 val a = JSONArray()
                 animals.forEach { x -> a.put(JSONObject().put("tag", x.tag).put("name", x.name).put("breed", x.breed)
                     .put("sex", x.sex).put("dob", x.dob).put("weight", x.weight).put("price", x.price)
-                    .put("sire", x.sire).put("dam", x.dam)) }
+                    .put("sire", x.sire).put("dam", x.dam).put("category", x.category)
+                    .put("color", x.color).put("source", x.source).put("purchaseDate", x.purchaseDate).put("notes", x.notes)) }
                 prefs.edit().putString("animals", a.toString()).apply()
             }
             fun saveEntries() {
@@ -229,14 +238,24 @@ class MainActivity : ComponentActivity() {
                                     OutlinedTextField(purchase, { purchase = it }, label = { Text("வாங்கிய விலை ₹") }, modifier = Modifier.fillMaxWidth())
                                     OutlinedTextField(sire, { sire = it }, label = { Text("தந்தை ஆடு ID (Sire)") }, modifier = Modifier.fillMaxWidth())
                                     OutlinedTextField(dam, { dam = it }, label = { Text("தாய் ஆடு ID (Dam)") }, modifier = Modifier.fillMaxWidth())
+                                    Text("ஆட்டின் நிலை / வகை")
+                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        listOf("குட்டி", "வளர்ப்பு", "இனப்பெருக்கம்", "பால்", "விற்பனைக்கு").forEach { s ->
+                                            FilterChip(selected = category == s, onClick = { category = s }, label = { Text(s) })
+                                        }
+                                    }
+                                    OutlinedTextField(color, { color = it }, label = { Text("நிறம் / அடையாளம்") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(source, { source = it }, label = { Text("வாங்கிய இடம் / வளர்ப்பு விவரம்") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(purchaseDate, { purchaseDate = it }, label = { Text("வாங்கிய தேதி") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(animalNotes, { animalNotes = it }, label = { Text("கூடுதல் குறிப்புகள்") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                                     Button(onClick = {
                                         val p = purchase.toDoubleOrNull() ?: 0.0
                                         if (tag.isBlank()) message = "ஆடு ID கட்டாயம்"
                                         else if (animals.any { it.tag.equals(tag.trim(), true) }) message = "இந்த ID ஏற்கனவே உள்ளது"
                                         else {
-                                            animals = animals + Animal(tag.trim(), animalName.trim(), breed.trim(), sex, dob.trim(), weight.trim(), p, sire.trim(), dam.trim())
+                                            animals = animals + Animal(tag.trim(), animalName.trim(), breed.trim(), sex, dob.trim(), weight.trim(), p, sire.trim(), dam.trim(), category, color.trim(), source.trim(), purchaseDate.trim(), animalNotes.trim())
                                             saveAnimals()
-                                            tag = ""; animalName = ""; dob = ""; weight = ""; purchase = ""; sire = ""; dam = ""
+                                            tag = ""; animalName = ""; dob = ""; weight = ""; purchase = ""; sire = ""; dam = ""; category = "வளர்ப்பு"; color = ""; source = ""; purchaseDate = ""; animalNotes = ""
                                             message = "ஆடு விவரம் சேமிக்கப்பட்டது"
                                         }
                                     }, modifier = Modifier.fillMaxWidth()) { Text("ஆட்டை சேமிக்கவும்") }
@@ -249,6 +268,9 @@ class MainActivity : ComponentActivity() {
                                             Text("பிறந்த தேதி: ${a.dob.ifBlank { "பதிவு இல்லை" }}")
                                             Text("வாங்கிய விலை: ₹${"%.2f".format(a.price)}")
                                             Text("தந்தை: ${a.sire.ifBlank { "-" }} | தாய்: ${a.dam.ifBlank { "-" }}")
+                                            Text("வகை: ${a.category} • நிறம்: ${a.color.ifBlank { "-" }}")
+                                            Text("வாங்கிய இடம்: ${a.source.ifBlank { "-" }} • தேதி: ${a.purchaseDate.ifBlank { "-" }}")
+                                            if (a.notes.isNotBlank()) Text("குறிப்பு: ${a.notes}")
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 TextButton(onClick = {
                                                     editingAnimal = a; editName = a.name; editBreed = a.breed
